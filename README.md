@@ -1,77 +1,106 @@
+# Facedetection_with_uniqueID
 
----
+Real-time **person tracking with persistent unique IDs** and **periodic face crops**, built for therapy / session video analysis (e.g. therapist + child).
 
-# Facedetection_with_uniqueID: Using YoloV5+SORT for Therapist and Child Detection and Tracking
+This release upgrades the original YOLOv5 + SORT prototype to a modern, installable stack:
 
-## Overview
-
-This project focuses on detecting and tracking people (therapist and child) in video footage using YOLOv5 and the SORT tracking algorithm. The system assigns unique IDs to individuals and tracks them consistently throughout the video, even if they re-enter the frame or are partially occluded.
+| Then | Now |
+|------|-----|
+| YOLOv5 via local `torch.hub` clone | **Ultralytics YOLO11** (`yolo11n.pt` by default) |
+| Separate SORT repo + Windows hard-coded paths | Built-in **ByteTrack** / **BoT-SORT** |
+| Full-body boxes saved as “faces” | **MediaPipe Tasks BlazeFace** crops (with head-region fallback) |
+| Hard-coded `C:\...` paths | Cross-platform **CLI** (`argparse`) |
+| Preview only | Optional **annotated MP4 export** + per-ID save cadence |
 
 ## Features
 
-- **Unique ID Assignment:** Each detected person is assigned a unique ID that remains consistent throughout the video.
-- **Re-entry and Occlusion Handling:** The system re-assigns the correct ID to a person who exits and re-enters the frame, or when visibility is partially obscured.
-- **Efficient Tracking:** Utilizes the YOLOv5 object detection model along with the SORT algorithm for real-time tracking.
-- **Face Saving Logic:** Every 10 seconds, the code will crop the faces of tracked persons and save them to the specified output folder. Filenames will include the tracking ID and the current timestamp.
+- Persistent track IDs across frames (re-entry / brief occlusion handled by the tracker buffer)
+- Person-only detection (`classes=[0]`) with tunable confidence / IoU
+- Face crop every N seconds **per track ID** (not a global timer)
+- Webcam, video file, or stream URL as source
+- Live preview (`--show` / `--no-show`) and optional `--save-video`
 
 ## Requirements
 
-Before running the project, ensure you have the following installed:
+- Python **3.10+**
+- A working OpenCV GUI backend if you want the preview window
 
-- Python 3.7+
-- OpenCV
-- PyTorch
-- SORT
-- YOLOv5
+## Install
 
-## Installation
-
-### 1. Clone the Repository
-
-Clone this repository:
 ```bash
 git clone https://github.com/nj7782/Facedetection_with_uniqueID.git
-```
-
-### 2. Install the Dependencies
-
-Install the required dependencies:
-```bash
+cd Facedetection_with_uniqueID
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Download YOLOv5
+Ultralytics downloads `yolo11n.pt` automatically on first run. The BlazeFace `.tflite` face model is fetched into `models/` the first time you run tracking.
 
-Download the YOLOv5 repository from the official GitHub page:
+## Usage
 
-- [YOLOv5 GitHub Repository](https://github.com/ultralytics/yolov5)
-
-### 4. Download SORT
-
-Download SORT from its official repository:
-
-- [SORT GitHub Repository](https://github.com/abewley/sort)
-
-### 5. Download YOLOv5 Pre-trained Weights
-
-Download the pre-trained YOLOv5 weights (for example, `yolov5s.pt`):
-
-- [YOLOv5s Pre-trained Weights](https://github.com/ultralytics/yolov5/releases/download/v6.0/yolov5s.pt)
-
-Make sure to place the weights file in the appropriate directory as referenced in the code.
-
-## Running the Code
-
-To run the tracking system:
+Webcam:
 
 ```bash
-python detect_and_track.py
+python detect_and_track.py --source 0
 ```
+
+Video file + face crops + annotated output:
+
+```bash
+python detect_and_track.py \
+  --source path/to/session.mp4 \
+  --output-dir saved_faces \
+  --save-video outputs/tracked.mp4 \
+  --save-interval 10 \
+  --conf 0.4 \
+  --tracker bytetrack.yaml
+```
+
+Headless / server:
+
+```bash
+python detect_and_track.py --source session.mp4 --no-show --save-video outputs/tracked.mp4
+```
+
+### Useful flags
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--source` | `0` | Webcam index, file path, or URL |
+| `--model` | `yolo11n.pt` | Any Ultralytics detect weights |
+| `--tracker` | `bytetrack.yaml` | `bytetrack.yaml` or `botsort.yaml` |
+| `--conf` | `0.4` | Person detection confidence |
+| `--save-interval` | `10` | Seconds between crops **per ID** |
+| `--face-conf` | `0.5` | MediaPipe face min confidence |
+| `--face-model` | `models/blaze_face_short_range.tflite` | BlazeFace model path |
+| `--device` | auto | e.g. `cpu`, `0`, `mps` |
+| `--max-frames` | `0` | Limit frames (debug) |
+
+Press **q** in the preview window to stop early.
 
 ## Output
 
-The output video will display bounding boxes with unique IDs assigned to each person detected in the footage. The results will be similar to the output video found here:
+- **Preview / video:** green person boxes labeled `ID N`, orange face boxes
+- **Crops:** `saved_faces/face_id{N}_{UTC_timestamp}.jpg`
 
-![Result](https://github.com/nj7782/Facedetection_with_uniqueID/blob/main/Output%20Screen%20recording.mp4)
+Sample crops from an earlier run are in `saved_faces/`. A demo recording is in `Output Screen recording.mp4`.
 
----
+## Project layout
+
+```text
+detect_and_track.py   # CLI entrypoint
+requirements.txt
+saved_faces/          # example / generated face crops
+Output Screen recording.mp4
+```
+
+## Notes
+
+- Prefer `botsort.yaml` when the camera moves a lot; keep `bytetrack.yaml` for static cameras and lower overhead.
+- Face detection runs inside each person ROI via MediaPipe Tasks. If no face is found, the upper third of the person box is saved instead.
+- This tool is for research / assistive analysis. Handle therapy footage and biometric face data under your applicable privacy rules.
+
+## License
+
+Use and modify freely for your own projects unless otherwise noted by upstream model licenses (Ultralytics / YOLO, MediaPipe).

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Model weights & run artifacts
+*.pt
+*.onnx
+*.tflite
+models/
+runs/
+ultralytics*/
+.DS_Store
+
+# Generated outputs (keep sample crops in saved_faces/ if committed intentionally)
+output*.mp4
+outputs/
+*.log
+.venv/
